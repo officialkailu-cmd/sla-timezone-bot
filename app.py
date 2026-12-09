@@ -196,27 +196,19 @@ def format_display_dt(dt: Optional[datetime]) -> str:
 
 
 def hours_to_interval(hours: float) -> str:
-    if hours < 8:           # Minimum is 4 to 8 hours even if less than 4 hours
-        return "4 to 8 hours"
+    if hours < 8:           # Minimum is 4 to 8 Hours even if less than 4 hours
+        return "4 to 8 Hours"
     if hours < 12:
-        return "8 to 12 hours"
+        return "8 to 12 Hours"
     if hours < 24:
-        return "12 to 24 hours"
+        return "12 to 24 Hours"
     if hours < 48:
-        return "24 to 48 hours"
+        return "24 to 48 Hours"
     if hours < 72:
-        return "48 to 72 hours"
-    if hours <= 120:        # 3 to 5 days
-        return "3 to 5 days"
-    if hours <= 168:        # 5 to 7 days
-        return "5 to 7 days"
-    if hours <= 192:        # Around 1 week (up to 8 days)
-        return "1 week"
-    if hours <= 504:        # 1 to 3 weeks (up to 21 days)
-        return "1 to 3 weeks"
-    if hours <= 840:        # 3 to 5 weeks (up to 35 days)
-        return "3 to 5 weeks"
-    return "5 weeks and plus"
+        return "48 to 72 Hours"
+    if hours <= 120:        # 3 to 5 DAYS (up to 5 days)
+        return "3 to 5 DAYS"
+    return "5+ DAYS"        # More than 5 days
 
 
 def compute_turnaround(
@@ -417,7 +409,7 @@ def render_page(
         </div>
         <div style="grid-column: span 2;">
           <label for="turnaround">Turnaround (Optional Override)</label>
-          <input id="turnaround" name="turnaround" value="{html.escape(turnaround)}" placeholder="Auto-calculated in intervals (e.g., 4 to 8 hours, 48 to 72 hours, 3 to 5 days)" />
+          <input id="turnaround" name="turnaround" value="{html.escape(turnaround)}" placeholder="Auto-calculated in intervals (e.g., 4 to 8 Hours, 48 to 72 Hours, 3 to 5 DAYS, 5+ DAYS)" />
           <div class="hint">Leave blank to auto-calculate interval from Acknowledged Time to Agreed Deadline</div>
         </div>
       </div>
