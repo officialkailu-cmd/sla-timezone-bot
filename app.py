@@ -59,11 +59,14 @@ def parse_timestamp(raw: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
     if not s or s.upper() in {"NA", "N/A", "NONE", "-"}:
         return None
 
-    # Normalize common formats like "8th Dec 3.30PM" or "8th Dec 8PM"
     now_ist = datetime.now(IST)
-    s_clean = s.replace("st ", " ").replace("nd ", " ").replace("rd ", " ").replace("th ", " ")
+    s_clean = (
+        s.replace("st ", " ")
+        .replace("nd ", " ")
+        .replace("rd ", " ")
+        .replace("th ", " ")
+    )
 
-    # If year is omitted (e.g., "8 Dec 3.30PM" or "8 Dec 8PM"), append current year
     for fmt_no_year in [
         "%d %b %I.%M%p",
         "%d %b %I:%M%p",
@@ -86,7 +89,6 @@ def parse_timestamp(raw: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
         except ValueError:
             continue
 
-    # Fallback to ISO format
     dt_iso = datetime.fromisoformat(s)
     if dt_iso.tzinfo is None:
         return dt_iso.replace(tzinfo=tz)
@@ -126,7 +128,6 @@ def compute_turnaround(
     diff: timedelta = agreed_dt - ack_dt
     total_hours = diff.total_seconds() / 3600
 
-    # SLA bracket helper if desired; otherwise exact hours
     if 48 <= total_hours <= 72:
         return "48-72 hours"
 
@@ -147,15 +148,17 @@ class TableRequest(BaseModel):
 def generate_table_data(req: TableRequest) -> dict:
     tz_label, client_tz = resolve_timezone(req.client_timezone)
 
-    ack_client = parse_timestamp(req.acknowledged_time, client_tz)
-    req_client = parse_timestamp(req.requested_deadline, client_tz)
-    agreed_client = parse_timestamp(req.agreed_deadline, client_tz)
+    # உள்ளீடு IST நேரமாகக் கருதப்படுகிறது
+    ack_ist = parse_timestamp(req.acknowledged_time, IST)
+    req_ist = parse_timestamp(req.requested_deadline, IST)
+    agreed_ist = parse_timestamp(req.agreed_deadline, IST)
 
-    ack_ist = ack_client.astimezone(IST) if ack_client else None
-    req_ist = req_client.astimezone(IST) if req_client else None
-    agreed_ist = agreed_client.astimezone(IST) if agreed_client else None
+    # IST நேரத்தை Client Time Zone-க்கு மாற்றுகிறது
+    ack_client = ack_ist.astimezone(client_tz) if ack_ist else None
+    req_client = req_ist.astimezone(client_tz) if req_ist else None
+    agreed_client = agreed_ist.astimezone(client_tz) if agreed_ist else None
 
-    turnaround_val = compute_turnaround(ack_client, agreed_client, req.turnaround)
+    turnaround_val = compute_turnaround(ack_ist, agreed_ist, req.turnaround)
 
     return {
         "tz_label": tz_label,
@@ -220,9 +223,9 @@ def render_html_table(data: dict) -> str:
 
 def render_page(
     client_timezone: str = "CET",
-    acknowledged_time: str = "8 Dec 3.30PM",
+    acknowledged_time: str = "8 Dec 8PM",
     requested_deadline: str = "NA",
-    agreed_deadline: str = "10 Dec 5.30PM",
+    agreed_deadline: str = "10 Dec 10PM",
     turnaround: str = "48-72 hours",
     result_table_html: Optional[str] = None,
     error_msg: Optional[str] = None,
@@ -268,7 +271,7 @@ def render_page(
 <body>
   <div class="container">
     <h2 style="margin-top: 0;">Client vs. IST Schedule Table Bot</h2>
-    <p style="color: #4b5563; font-size: 14px;">Enter timestamps in the client's time zone. Leave deadlines blank or as <code>NA</code> when not applicable.</p>
+    <p style="color: #4b5563; font-size: 14px;">Enter all times in <strong>IST</strong>. They will automatically convert to the <strong>Client Time Zone</strong>.</p>
     {error_block}
     <form class="card" method="post" action="/generate">
       <div class="grid">
@@ -278,16 +281,16 @@ def render_page(
           <div class="hint">e.g., CET, EST, PST, GMT, or Europe/Berlin</div>
         </div>
         <div>
-          <label for="acknowledged_time">Acknowledged Time</label>
+          <label for="acknowledged_time">Acknowledged Time (IST)</label>
           <input id="acknowledged_time" name="acknowledged_time" value="{acknowledged_time}" required />
-          <div class="hint">e.g., 8 Dec 3.30PM or 2026-12-08 15:30</div>
+          <div class="hint">e.g., 8 Dec 8PM or 8 Dec 3.30PM</div>
         </div>
         <div>
-          <label for="requested_deadline">Requested Deadline</label>
+          <label for="requested_deadline">Requested Deadline (IST)</label>
           <input id="requested_deadline" name="requested_deadline" value="{requested_deadline}" />
         </div>
         <div>
-          <label for="agreed_deadline">Agreed Deadline</label>
+          <label for="agreed_deadline">Agreed Deadline (IST)</label>
           <input id="agreed_deadline" name="agreed_deadline" value="{agreed_deadline}" />
         </div>
         <div style="grid-column: span 2;">
