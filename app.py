@@ -228,7 +228,15 @@ def compute_turnaround(
 
     diff: timedelta = agreed_dt - ack_dt
     total_hours = diff.total_seconds() / 3600
-    return hours_to_interval(total_hours)
+
+    # SLA bracket helper if desired; otherwise exact hours
+    if 48 <= total_hours <= 72:
+        return "48-72 hours"
+
+    rounded = round(total_hours, 1)
+    if rounded.is_integer():
+        return f"{int(rounded)} hours"
+    return f"{rounded} hours"
 
 
 class TableRequest(BaseModel):
@@ -242,14 +250,13 @@ class TableRequest(BaseModel):
 def generate_table_data(req: TableRequest) -> dict:
     tz_label, client_tz = resolve_timezone(req.client_timezone)
 
-    # All entered times are in IST; convert them to the selected Client Time Zone
-    ack_ist = parse_timestamp(req.acknowledged_time, IST)
-    req_ist = parse_timestamp(req.requested_deadline, IST)
-    agreed_ist = parse_timestamp(req.agreed_deadline, IST)
+    ack_client = parse_timestamp(req.acknowledged_time, client_tz)
+    req_client = parse_timestamp(req.requested_deadline, client_tz)
+    agreed_client = parse_timestamp(req.agreed_deadline, client_tz)
 
-    ack_client = ack_ist.astimezone(client_tz) if ack_ist else None
-    req_client = req_ist.astimezone(client_tz) if req_ist else None
-    agreed_client = agreed_ist.astimezone(client_tz) if agreed_ist else None
+    ack_ist = ack_client.astimezone(IST) if ack_client else None
+    req_ist = req_client.astimezone(IST) if req_client else None
+    agreed_ist = agreed_client.astimezone(IST) if agreed_client else None
 
     turnaround_val = compute_turnaround(ack_ist, agreed_ist, req.turnaround)
 
@@ -337,8 +344,8 @@ def render_page(
     client_timezone: str = "CET",
     acknowledged_time: str = "8 Dec 8PM",
     requested_deadline: str = "NA",
-    agreed_deadline: str = "10 Dec 10PM",
-    turnaround: str = "",
+    agreed_deadline: str = "10 Dec 5.30PM",
+    turnaround: str = "48-72 hours",
     result_table_html: Optional[str] = None,
     error_msg: Optional[str] = None,
 ) -> str:
@@ -385,7 +392,7 @@ def render_page(
 <body>
   <div class="container">
     <h2 style="margin-top: 0;">Client vs. IST Schedule Table Bot</h2>
-    <p style="color: #4b5563; font-size: 14px;">Enter all times in <strong>IST</strong>. Select the <strong>Client Time Zone</strong> from the dropdown to convert.</p>
+    <p style="color: #4b5563; font-size: 14px;">Enter timestamps in the client's time zone. Leave deadlines blank or as <code>NA</code> when not applicable.</p>
     {error_block}
     <form class="card" method="post" action="/generate">
       <div class="grid">
@@ -397,19 +404,17 @@ def render_page(
           <div class="hint">Includes CET, Arabic Standard Time (AST), Atlantic Standard Time (AST), and more</div>
         </div>
         <div>
-          <label for="acknowledged_time">Acknowledged Time (IST)</label>
-          <input id="acknowledged_time" name="acknowledged_time" value="{html.escape(acknowledged_time)}" required />
-          <div class="hint">Enter in IST, e.g., 8 Dec 8PM or 8 Dec 3.30PM</div>
+          <label for="acknowledged_time">Acknowledged Time</label>
+          <input id="acknowledged_time" name="acknowledged_time" value="{acknowledged_time}" required />
+          <div class="hint">e.g., 8 Dec 3.30PM or 2026-12-08 15:30</div>
         </div>
         <div>
-          <label for="requested_deadline">Requested Deadline (IST)</label>
-          <input id="requested_deadline" name="requested_deadline" value="{html.escape(requested_deadline)}" />
-          <div class="hint">Enter in IST or NA</div>
+          <label for="requested_deadline">Requested Deadline</label>
+          <input id="requested_deadline" name="requested_deadline" value="{requested_deadline}" />
         </div>
         <div>
-          <label for="agreed_deadline">Agreed Deadline (IST)</label>
-          <input id="agreed_deadline" name="agreed_deadline" value="{html.escape(agreed_deadline)}" />
-          <div class="hint">Enter in IST or NA</div>
+          <label for="agreed_deadline">Agreed Deadline</label>
+          <input id="agreed_deadline" name="agreed_deadline" value="{agreed_deadline}" />
         </div>
         <div style="grid-column: span 2;">
           <label for="turnaround">Turnaround (Optional Override)</label>
