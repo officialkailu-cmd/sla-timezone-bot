@@ -196,23 +196,27 @@ def format_display_dt(dt: Optional[datetime]) -> str:
 
 
 def hours_to_interval(hours: float) -> str:
-    if hours < 8:          # Minimum is 4-8 hours even if less than 4 hours
-        return "4-8 hours"
+    if hours < 8:           # Minimum is 4 to 8 hours even if less than 4 hours
+        return "4 to 8 hours"
     if hours < 12:
-        return "8-12 hours"
+        return "8 to 12 hours"
     if hours < 24:
-        return "12-24 hours"
+        return "12 to 24 hours"
     if hours < 48:
-        return "24-48 hours"
+        return "24 to 48 hours"
     if hours < 72:
-        return "48-72 hours"
-    if hours <= 120:       # 3 to 5 days
-        return "3-5 days"
-    if hours <= 168:       # 5 to 7 days
-        return "5-7 days"
-    if hours <= 504:       # 1 to 3 weeks (7 to 21 days)
-        return "1-3 weeks"
-    return "More than 3 weeks"
+        return "48 to 72 hours"
+    if hours <= 120:        # 3 to 5 days
+        return "3 to 5 days"
+    if hours <= 168:        # 5 to 7 days
+        return "5 to 7 days"
+    if hours <= 192:        # Around 1 week (up to 8 days)
+        return "1 week"
+    if hours <= 504:        # 1 to 3 weeks (up to 21 days)
+        return "1 to 3 weeks"
+    if hours <= 840:        # 3 to 5 weeks (up to 35 days)
+        return "3 to 5 weeks"
+    return "5 weeks and plus"
 
 
 def compute_turnaround(
@@ -228,15 +232,7 @@ def compute_turnaround(
 
     diff: timedelta = agreed_dt - ack_dt
     total_hours = diff.total_seconds() / 3600
-
-    # SLA bracket helper if desired; otherwise exact hours
-    if 48 <= total_hours <= 72:
-        return "48-72 hours"
-
-    rounded = round(total_hours, 1)
-    if rounded.is_integer():
-        return f"{int(rounded)} hours"
-    return f"{rounded} hours"
+    return hours_to_interval(total_hours)
 
 
 class TableRequest(BaseModel):
@@ -250,13 +246,14 @@ class TableRequest(BaseModel):
 def generate_table_data(req: TableRequest) -> dict:
     tz_label, client_tz = resolve_timezone(req.client_timezone)
 
-    ack_client = parse_timestamp(req.acknowledged_time, client_tz)
-    req_client = parse_timestamp(req.requested_deadline, client_tz)
-    agreed_client = parse_timestamp(req.agreed_deadline, client_tz)
+    # All entered times are in IST; convert them to the selected Client Time Zone
+    ack_ist = parse_timestamp(req.acknowledged_time, IST)
+    req_ist = parse_timestamp(req.requested_deadline, IST)
+    agreed_ist = parse_timestamp(req.agreed_deadline, IST)
 
-    ack_ist = ack_client.astimezone(IST) if ack_client else None
-    req_ist = req_client.astimezone(IST) if req_client else None
-    agreed_ist = agreed_client.astimezone(IST) if agreed_client else None
+    ack_client = ack_ist.astimezone(client_tz) if ack_ist else None
+    req_client = req_ist.astimezone(client_tz) if req_ist else None
+    agreed_client = agreed_ist.astimezone(client_tz) if agreed_ist else None
 
     turnaround_val = compute_turnaround(ack_ist, agreed_ist, req.turnaround)
 
@@ -344,8 +341,8 @@ def render_page(
     client_timezone: str = "CET",
     acknowledged_time: str = "8 Dec 8PM",
     requested_deadline: str = "NA",
-    agreed_deadline: str = "10 Dec 5.30PM",
-    turnaround: str = "48-72 hours",
+    agreed_deadline: str = "10 Dec 10PM",
+    turnaround: str = "",
     result_table_html: Optional[str] = None,
     error_msg: Optional[str] = None,
 ) -> str:
@@ -392,7 +389,7 @@ def render_page(
 <body>
   <div class="container">
     <h2 style="margin-top: 0;">Client vs. IST Schedule Table Bot</h2>
-    <p style="color: #4b5563; font-size: 14px;">Enter timestamps in the client's time zone. Leave deadlines blank or as <code>NA</code> when not applicable.</p>
+    <p style="color: #4b5563; font-size: 14px;">Enter all times in <strong>IST</strong>. Select the <strong>Client Time Zone</strong> from the dropdown to convert.</p>
     {error_block}
     <form class="card" method="post" action="/generate">
       <div class="grid">
@@ -404,21 +401,23 @@ def render_page(
           <div class="hint">Includes CET, Arabic Standard Time (AST), Atlantic Standard Time (AST), and more</div>
         </div>
         <div>
-          <label for="acknowledged_time">Acknowledged Time</label>
-          <input id="acknowledged_time" name="acknowledged_time" value="{acknowledged_time}" required />
-          <div class="hint">e.g., 8 Dec 3.30PM or 2026-12-08 15:30</div>
+          <label for="acknowledged_time">Acknowledged Time (IST)</label>
+          <input id="acknowledged_time" name="acknowledged_time" value="{html.escape(acknowledged_time)}" required />
+          <div class="hint">Enter in IST, e.g., 8 Dec 8PM or 8 Dec 3.30PM</div>
         </div>
         <div>
-          <label for="requested_deadline">Requested Deadline</label>
-          <input id="requested_deadline" name="requested_deadline" value="{requested_deadline}" />
+          <label for="requested_deadline">Requested Deadline (IST)</label>
+          <input id="requested_deadline" name="requested_deadline" value="{html.escape(requested_deadline)}" />
+          <div class="hint">Enter in IST or NA</div>
         </div>
         <div>
-          <label for="agreed_deadline">Agreed Deadline</label>
-          <input id="agreed_deadline" name="agreed_deadline" value="{agreed_deadline}" />
+          <label for="agreed_deadline">Agreed Deadline (IST)</label>
+          <input id="agreed_deadline" name="agreed_deadline" value="{html.escape(agreed_deadline)}" />
+          <div class="hint">Enter in IST or NA</div>
         </div>
         <div style="grid-column: span 2;">
           <label for="turnaround">Turnaround (Optional Override)</label>
-          <input id="turnaround" name="turnaround" value="{html.escape(turnaround)}" placeholder="Auto-calculated in intervals (e.g., 4-8 hours, 48-72 hours, 3-5 days)" />
+          <input id="turnaround" name="turnaround" value="{html.escape(turnaround)}" placeholder="Auto-calculated in intervals (e.g., 4 to 8 hours, 48 to 72 hours, 3 to 5 days)" />
           <div class="hint">Leave blank to auto-calculate interval from Acknowledged Time to Agreed Deadline</div>
         </div>
       </div>
