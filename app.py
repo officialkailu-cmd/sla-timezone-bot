@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import html
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -10,27 +11,103 @@ app = FastAPI(title="SLA Time Zone Table Generator")
 
 IST = ZoneInfo("Asia/Kolkata")
 
-# Common time zone aliases mapped to IANA time zones (automatically handle DST)
-TZ_ALIASES = {
-    "CET": "Europe/Berlin",
-    "CEST": "Europe/Berlin",
-    "GMT": "Europe/London",
-    "BST": "Europe/London",
-    "UTC": "UTC",
-    "EST": "America/New_York",
-    "EDT": "America/New_York",
-    "CST": "America/Chicago",
-    "CDT": "America/Chicago",
-    "MST": "America/Denver",
-    "MDT": "America/Denver",
-    "PST": "America/Los_Angeles",
-    "PDT": "America/Los_Angeles",
-    "IST": "Asia/Kolkata",
-    "SGT": "Asia/Singapore",
-    "GST": "Asia/Dubai",
-    "AEST": "Australia/Sydney",
-    "AEDT": "Australia/Sydney",
+# Each dropdown option has a unique key, display label, header label, and IANA zone
+TIMEZONE_OPTIONS: list[dict[str, str]] = [
+    {"key": "CET", "label": "Central European Time (CET)", "header": "CET", "iana": "Europe/Berlin"},
+    {"key": "CEST", "label": "Central European Summer Time (CEST)", "header": "CEST", "iana": "Europe/Berlin"},
+    {"key": "AST_ARABIC", "label": "Arabic Standard Time (AST - UTC+3)", "header": "AST", "iana": "Asia/Riyadh"},
+    {"key": "AST_ATLANTIC", "label": "Atlantic Standard Time (AST - UTC-4)", "header": "AST", "iana": "America/Halifax"},
+    {"key": "GMT", "label": "Greenwich Mean Time (GMT)", "header": "GMT", "iana": "Etc/GMT"},
+    {"key": "BST", "label": "British Summer Time (BST)", "header": "BST", "iana": "Europe/London"},
+    {"key": "WET", "label": "Western European Time (WET)", "header": "WET", "iana": "Europe/Lisbon"},
+    {"key": "EET", "label": "Eastern European Time (EET)", "header": "EET", "iana": "Europe/Bucharest"},
+    {"key": "EEST", "label": "Eastern European Summer Time (EEST)", "header": "EEST", "iana": "Europe/Bucharest"},
+    {"key": "MSK", "label": "Moscow Standard Time (MSK)", "header": "MSK", "iana": "Europe/Moscow"},
+    {"key": "GST", "label": "Gulf Standard Time (GST)", "header": "GST", "iana": "Asia/Dubai"},
+    {"key": "IRST", "label": "Iran Standard Time (IRST)", "header": "IRST", "iana": "Asia/Tehran"},
+    {"key": "PKT", "label": "Pakistan Standard Time (PKT)", "header": "PKT", "iana": "Asia/Karachi"},
+    {"key": "IST", "label": "India Standard Time (IST)", "header": "IST", "iana": "Asia/Kolkata"},
+    {"key": "NPT", "label": "Nepal Time (NPT)", "header": "NPT", "iana": "Asia/Kathmandu"},
+    {"key": "BST_BD", "label": "Bangladesh Standard Time (BST)", "header": "BST", "iana": "Asia/Dhaka"},
+    {"key": "MMT", "label": "Myanmar Time (MMT)", "header": "MMT", "iana": "Asia/Yangon"},
+    {"key": "ICT", "label": "Indochina Time (ICT)", "header": "ICT", "iana": "Asia/Bangkok"},
+    {"key": "SGT", "label": "Singapore Time (SGT)", "header": "SGT", "iana": "Asia/Singapore"},
+    {"key": "CST_CHINA", "label": "China Standard Time (CST)", "header": "CST", "iana": "Asia/Shanghai"},
+    {"key": "HKT", "label": "Hong Kong Time (HKT)", "header": "HKT", "iana": "Asia/Hong_Kong"},
+    {"key": "JST", "label": "Japan Standard Time (JST)", "header": "JST", "iana": "Asia/Tokyo"},
+    {"key": "KST", "label": "Korea Standard Time (KST)", "header": "KST", "iana": "Asia/Seoul"},
+    {"key": "AWST", "label": "Australian Western Standard Time (AWST)", "header": "AWST", "iana": "Australia/Perth"},
+    {"key": "ACST", "label": "Australian Central Standard Time (ACST)", "header": "ACST", "iana": "Australia/Adelaide"},
+    {"key": "AEST", "label": "Australian Eastern Standard Time (AEST)", "header": "AEST", "iana": "Australia/Sydney"},
+    {"key": "NZST", "label": "New Zealand Standard Time (NZST)", "header": "NZST", "iana": "Pacific/Auckland"},
+    {"key": "NZDT", "label": "New Zealand Daylight Time (NZDT)", "header": "NZDT", "iana": "Pacific/Auckland"},
+    {"key": "HST", "label": "Hawaii-Aleutian Standard Time (HST)", "header": "HST", "iana": "Pacific/Honolulu"},
+    {"key": "AKST", "label": "Alaska Standard Time (AKST)", "header": "AKST", "iana": "America/Anchorage"},
+    {"key": "AKDT", "label": "Alaska Daylight Time (AKDT)", "header": "AKDT", "iana": "America/Anchorage"},
+    {"key": "PST", "label": "Pacific Standard Time (PST)", "header": "PST", "iana": "America/Los_Angeles"},
+    {"key": "PDT", "label": "Pacific Daylight Time (PDT)", "header": "PDT", "iana": "America/Los_Angeles"},
+    {"key": "MST", "label": "Mountain Standard Time (MST)", "header": "MST", "iana": "America/Denver"},
+    {"key": "MDT", "label": "Mountain Daylight Time (MDT)", "header": "MDT", "iana": "America/Denver"},
+    {"key": "CST", "label": "Central Standard Time (CST)", "header": "CST", "iana": "America/Chicago"},
+    {"key": "CDT", "label": "Central Daylight Time (CDT)", "header": "CDT", "iana": "America/Chicago"},
+    {"key": "EST", "label": "Eastern Standard Time (EST)", "header": "EST", "iana": "America/New_York"},
+    {"key": "EDT", "label": "Eastern Daylight Time (EDT)", "header": "EDT", "iana": "America/New_York"},
+    {"key": "BRT", "label": "Brasília Time (BRT)", "header": "BRT", "iana": "America/Sao_Paulo"},
+    {"key": "ART", "label": "Argentina Time (ART)", "header": "ART", "iana": "America/Argentina/Buenos_Aires"},
+    {"key": "SAST", "label": "South Africa Standard Time (SAST)", "header": "SAST", "iana": "Africa/Johannesburg"},
+    {"key": "EAT", "label": "East Africa Time (EAT)", "header": "EAT", "iana": "Africa/Nairobi"},
+    {"key": "WAT", "label": "West Africa Time (WAT)", "header": "WAT", "iana": "Africa/Lagos"},
+    {"key": "UTC", "label": "Coordinated Universal Time (UTC)", "header": "UTC", "iana": "UTC"},
+]
+
+TZ_BY_KEY: dict[str, dict[str, str]] = {item["key"]: item for item in TIMEZONE_OPTIONS}
+
+TZ_ALIASES: dict[str, tuple[str, str]] = {
+    item["key"].upper(): (item["header"], item["iana"]) for item in TIMEZONE_OPTIONS
 }
+TZ_ALIASES.update({
+    "CET": ("CET", "Europe/Berlin"),
+    "CEST": ("CEST", "Europe/Berlin"),
+    "GMT": ("GMT", "Etc/GMT"),
+    "BST": ("BST", "Europe/London"),
+    "WET": ("WET", "Europe/Lisbon"),
+    "EET": ("EET", "Europe/Bucharest"),
+    "EEST": ("EEST", "Europe/Bucharest"),
+    "MSK": ("MSK", "Europe/Moscow"),
+    "GST": ("GST", "Asia/Dubai"),
+    "IRST": ("IRST", "Asia/Tehran"),
+    "PKT": ("PKT", "Asia/Karachi"),
+    "IST": ("IST", "Asia/Kolkata"),
+    "NPT": ("NPT", "Asia/Kathmandu"),
+    "MMT": ("MMT", "Asia/Yangon"),
+    "ICT": ("ICT", "Asia/Bangkok"),
+    "SGT": ("SGT", "Asia/Singapore"),
+    "HKT": ("HKT", "Asia/Hong_Kong"),
+    "JST": ("JST", "Asia/Tokyo"),
+    "KST": ("KST", "Asia/Seoul"),
+    "AWST": ("AWST", "Australia/Perth"),
+    "ACST": ("ACST", "Australia/Adelaide"),
+    "AEST": ("AEST", "Australia/Sydney"),
+    "NZST": ("NZST", "Pacific/Auckland"),
+    "NZDT": ("NZDT", "Pacific/Auckland"),
+    "HST": ("HST", "Pacific/Honolulu"),
+    "AKST": ("AKST", "America/Anchorage"),
+    "AKDT": ("AKDT", "America/Anchorage"),
+    "PST": ("PST", "America/Los_Angeles"),
+    "PDT": ("PDT", "America/Los_Angeles"),
+    "MST": ("MST", "America/Denver"),
+    "MDT": ("MDT", "America/Denver"),
+    "CST": ("CST", "America/Chicago"),
+    "CDT": ("CDT", "America/Chicago"),
+    "EST": ("EST", "America/New_York"),
+    "EDT": ("EDT", "America/New_York"),
+    "BRT": ("BRT", "America/Sao_Paulo"),
+    "ART": ("ART", "America/Argentina/Buenos_Aires"),
+    "SAST": ("SAST", "Africa/Johannesburg"),
+    "EAT": ("EAT", "Africa/Nairobi"),
+    "WAT": ("WAT", "Africa/Lagos"),
+    "UTC": ("UTC", "UTC"),
+})
 
 COMMON_INPUT_FORMATS = [
     "%Y-%m-%d %H:%M",
@@ -46,10 +123,14 @@ COMMON_INPUT_FORMATS = [
 
 def resolve_timezone(tz_input: str) -> tuple[str, ZoneInfo]:
     cleaned = tz_input.strip()
+    if cleaned in TZ_BY_KEY:
+        item = TZ_BY_KEY[cleaned]
+        return item["header"], ZoneInfo(item["iana"])
     upper = cleaned.upper()
-    iana_name = TZ_ALIASES.get(upper, cleaned)
-    label = upper if upper in TZ_ALIASES else cleaned
-    return label, ZoneInfo(iana_name)
+    if upper in TZ_ALIASES:
+        header, iana_name = TZ_ALIASES[upper]
+        return header, ZoneInfo(iana_name)
+    return cleaned, ZoneInfo(cleaned)
 
 
 def parse_timestamp(raw: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
@@ -59,11 +140,14 @@ def parse_timestamp(raw: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
     if not s or s.upper() in {"NA", "N/A", "NONE", "-"}:
         return None
 
-    # Normalize common formats like "8th Dec 3.30PM" or "8th Dec 8PM"
     now_ist = datetime.now(IST)
-    s_clean = s.replace("st ", " ").replace("nd ", " ").replace("rd ", " ").replace("th ", " ")
+    s_clean = (
+        s.replace("st ", " ")
+        .replace("nd ", " ")
+        .replace("rd ", " ")
+        .replace("th ", " ")
+    )
 
-    # If year is omitted (e.g., "8 Dec 3.30PM" or "8 Dec 8PM"), append current year
     for fmt_no_year in [
         "%d %b %I.%M%p",
         "%d %b %I:%M%p",
@@ -86,7 +170,6 @@ def parse_timestamp(raw: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
         except ValueError:
             continue
 
-    # Fallback to ISO format
     dt_iso = datetime.fromisoformat(s)
     if dt_iso.tzinfo is None:
         return dt_iso.replace(tzinfo=tz)
@@ -112,6 +195,26 @@ def format_display_dt(dt: Optional[datetime]) -> str:
     return f"{day_str} {month_str} {time_str}"
 
 
+def hours_to_interval(hours: float) -> str:
+    if hours < 8:          # Minimum is 4-8 hours even if less than 4 hours
+        return "4-8 hours"
+    if hours < 12:
+        return "8-12 hours"
+    if hours < 24:
+        return "12-24 hours"
+    if hours < 48:
+        return "24-48 hours"
+    if hours < 72:
+        return "48-72 hours"
+    if hours <= 120:       # 3 to 5 days
+        return "3-5 days"
+    if hours <= 168:       # 5 to 7 days
+        return "5-7 days"
+    if hours <= 504:       # 1 to 3 weeks (7 to 21 days)
+        return "1-3 weeks"
+    return "More than 3 weeks"
+
+
 def compute_turnaround(
     ack_dt: Optional[datetime],
     agreed_dt: Optional[datetime],
@@ -125,15 +228,7 @@ def compute_turnaround(
 
     diff: timedelta = agreed_dt - ack_dt
     total_hours = diff.total_seconds() / 3600
-
-    # SLA bracket helper if desired; otherwise exact hours
-    if 48 <= total_hours <= 72:
-        return "48-72 hours"
-
-    rounded = round(total_hours, 1)
-    if rounded.is_integer():
-        return f"{int(rounded)} hours"
-    return f"{rounded} hours"
+    return hours_to_interval(total_hours)
 
 
 class TableRequest(BaseModel):
@@ -147,15 +242,16 @@ class TableRequest(BaseModel):
 def generate_table_data(req: TableRequest) -> dict:
     tz_label, client_tz = resolve_timezone(req.client_timezone)
 
-    ack_client = parse_timestamp(req.acknowledged_time, client_tz)
-    req_client = parse_timestamp(req.requested_deadline, client_tz)
-    agreed_client = parse_timestamp(req.agreed_deadline, client_tz)
+    # All entered times are in IST; convert them to the selected Client Time Zone
+    ack_ist = parse_timestamp(req.acknowledged_time, IST)
+    req_ist = parse_timestamp(req.requested_deadline, IST)
+    agreed_ist = parse_timestamp(req.agreed_deadline, IST)
 
-    ack_ist = ack_client.astimezone(IST) if ack_client else None
-    req_ist = req_client.astimezone(IST) if req_client else None
-    agreed_ist = agreed_client.astimezone(IST) if agreed_client else None
+    ack_client = ack_ist.astimezone(client_tz) if ack_ist else None
+    req_client = req_ist.astimezone(client_tz) if req_ist else None
+    agreed_client = agreed_ist.astimezone(client_tz) if agreed_ist else None
 
-    turnaround_val = compute_turnaround(ack_client, agreed_client, req.turnaround)
+    turnaround_val = compute_turnaround(ack_ist, agreed_ist, req.turnaround)
 
     return {
         "tz_label": tz_label,
@@ -182,8 +278,8 @@ def generate_table_data(req: TableRequest) -> dict:
 
 def render_html_table(data: dict) -> str:
     r0, r1, r2 = data["rows"]
-    tz_label = data["tz_label"]
-    turnaround = data["turnaround"]
+    tz_label = html.escape(data["tz_label"])
+    turnaround = html.escape(data["turnaround"])
     return f"""
     <table id="slaTable" border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; font-family: Arial, sans-serif; font-size: 14px; min-width: 520px;">
       <thead>
@@ -195,19 +291,19 @@ def render_html_table(data: dict) -> str:
       </thead>
       <tbody>
         <tr>
-          <td style="font-weight: 600; padding: 8px 12px;">{r0["label"]}</td>
-          <td style="padding: 8px 12px;">{r0["client"]}</td>
-          <td style="padding: 8px 12px;">{r0["ist"]}</td>
+          <td style="font-weight: 600; padding: 8px 12px;">{html.escape(r0["label"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r0["client"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r0["ist"])}</td>
         </tr>
         <tr>
-          <td style="font-weight: 600; padding: 8px 12px;">{r1["label"]}</td>
-          <td style="padding: 8px 12px;">{r1["client"]}</td>
-          <td style="padding: 8px 12px;">{r1["ist"]}</td>
+          <td style="font-weight: 600; padding: 8px 12px;">{html.escape(r1["label"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r1["client"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r1["ist"])}</td>
         </tr>
         <tr>
-          <td style="font-weight: 600; padding: 8px 12px;">{r2["label"]}</td>
-          <td style="padding: 8px 12px;">{r2["client"]}</td>
-          <td style="padding: 8px 12px;">{r2["ist"]}</td>
+          <td style="font-weight: 600; padding: 8px 12px;">{html.escape(r2["label"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r2["client"])}</td>
+          <td style="padding: 8px 12px;">{html.escape(r2["ist"])}</td>
         </tr>
         <tr>
           <td style="font-weight: 600; padding: 8px 12px;">Turnaround</td>
@@ -218,17 +314,36 @@ def render_html_table(data: dict) -> str:
     """
 
 
+def build_tz_options_html(selected_tz: str) -> str:
+    options = []
+    matched = False
+    for item in TIMEZONE_OPTIONS:
+        is_selected = selected_tz == item["key"] or selected_tz.upper() == item["key"].upper()
+        if is_selected:
+            matched = True
+        sel_attr = " selected" if is_selected else ""
+        options.append(
+            f'<option value="{html.escape(item["key"])}"{sel_attr}>{html.escape(item["label"])}</option>'
+        )
+    if not matched and selected_tz:
+        options.insert(
+            0,
+            f'<option value="{html.escape(selected_tz)}" selected>{html.escape(selected_tz)}</option>',
+        )
+    return "\n            ".join(options)
+
+
 def render_page(
     client_timezone: str = "CET",
-    acknowledged_time: str = "8 Dec 3.30PM",
+    acknowledged_time: str = "8 Dec 8PM",
     requested_deadline: str = "NA",
-    agreed_deadline: str = "10 Dec 5.30PM",
-    turnaround: str = "48-72 hours",
+    agreed_deadline: str = "10 Dec 10PM",
+    turnaround: str = "",
     result_table_html: Optional[str] = None,
     error_msg: Optional[str] = None,
 ) -> str:
     error_block = (
-        f'<div style="background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:6px;margin-bottom:16px;">{error_msg}</div>'
+        f'<div style="background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:6px;margin-bottom:16px;">{html.escape(error_msg)}</div>'
         if error_msg
         else ""
     )
@@ -248,6 +363,8 @@ def render_page(
         </div>
         """
 
+    tz_options_html = build_tz_options_html(client_timezone)
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -260,7 +377,7 @@ def render_page(
     .card {{ background: #ffffff; padding: 24px; border-radius: 10px; border: 1px solid #e5e7eb; }}
     .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }}
     label {{ display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }}
-    input, select {{ width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; }}
+    input, select {{ width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; background: #fff; }}
     .btn-submit {{ margin-top: 18px; padding: 10px 18px; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }}
     .hint {{ font-size: 12px; color: #6b7280; margin-top: 4px; }}
   </style>
@@ -268,32 +385,36 @@ def render_page(
 <body>
   <div class="container">
     <h2 style="margin-top: 0;">Client vs. IST Schedule Table Bot</h2>
-    <p style="color: #4b5563; font-size: 14px;">Enter timestamps in the client's time zone. Leave deadlines blank or as <code>NA</code> when not applicable.</p>
+    <p style="color: #4b5563; font-size: 14px;">Enter all times in <strong>IST</strong>. Select the <strong>Client Time Zone</strong> from the dropdown to convert.</p>
     {error_block}
     <form class="card" method="post" action="/generate">
       <div class="grid">
         <div>
           <label for="client_timezone">Client Time Zone</label>
-          <input id="client_timezone" name="client_timezone" value="{client_timezone}" required />
-          <div class="hint">e.g., CET, EST, PST, GMT, or Europe/Berlin</div>
+          <select id="client_timezone" name="client_timezone" required>
+            {tz_options_html}
+          </select>
+          <div class="hint">Includes CET, Arabic Standard Time (AST), Atlantic Standard Time (AST), and more</div>
         </div>
         <div>
-          <label for="acknowledged_time">Acknowledged Time</label>
-          <input id="acknowledged_time" name="acknowledged_time" value="{acknowledged_time}" required />
-          <div class="hint">e.g., 8 Dec 3.30PM or 2026-12-08 15:30</div>
+          <label for="acknowledged_time">Acknowledged Time (IST)</label>
+          <input id="acknowledged_time" name="acknowledged_time" value="{html.escape(acknowledged_time)}" required />
+          <div class="hint">Enter in IST, e.g., 8 Dec 8PM or 8 Dec 3.30PM</div>
         </div>
         <div>
-          <label for="requested_deadline">Requested Deadline</label>
-          <input id="requested_deadline" name="requested_deadline" value="{requested_deadline}" />
+          <label for="requested_deadline">Requested Deadline (IST)</label>
+          <input id="requested_deadline" name="requested_deadline" value="{html.escape(requested_deadline)}" />
+          <div class="hint">Enter in IST or NA</div>
         </div>
         <div>
-          <label for="agreed_deadline">Agreed Deadline</label>
-          <input id="agreed_deadline" name="agreed_deadline" value="{agreed_deadline}" />
+          <label for="agreed_deadline">Agreed Deadline (IST)</label>
+          <input id="agreed_deadline" name="agreed_deadline" value="{html.escape(agreed_deadline)}" />
+          <div class="hint">Enter in IST or NA</div>
         </div>
         <div style="grid-column: span 2;">
           <label for="turnaround">Turnaround (Optional Override)</label>
-          <input id="turnaround" name="turnaround" value="{turnaround}" />
-          <div class="hint">Leave blank to auto-calculate from Acknowledged Time to Agreed Deadline</div>
+          <input id="turnaround" name="turnaround" value="{html.escape(turnaround)}" placeholder="Auto-calculated in intervals (e.g., 4-8 hours, 48-72 hours, 3-5 days)" />
+          <div class="hint">Leave blank to auto-calculate interval from Acknowledged Time to Agreed Deadline</div>
         </div>
       </div>
       <button type="submit" class="btn-submit">Generate Table</button>
